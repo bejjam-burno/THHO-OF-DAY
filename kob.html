@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShareThoughts — Post & Discover New Ideas</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1320;--accent:#6ee7b7;--muted:#9aa4b2;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;background:linear-gradient(180deg,#021028 0%, #061424 100%);color:#e6eef6;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:28px}
+    .wrap{width:100%;max-width:980px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    .logo{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#60a5fa);display:flex;align-items:center;justify-content:center;font-weight:700;color:#04263a}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:16px;box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+
+    form{display:grid;grid-template-columns:1fr 260px;gap:12px}
+    textarea{width:100%;min-height:120px;padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit;resize:vertical}
+    input[type=text]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+    .controls{display:flex;flex-direction:column;gap:10px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 12px;border-radius:10px;border:0;background:var(--accent);color:#04263a;font-weight:600;cursor:pointer}
+    .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted);font-weight:600}
+    .meta{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center}
+
+    .tools{display:flex;gap:8px;align-items:center}
+    .search{margin:12px 0;display:flex;gap:8px}
+    .search input{flex:1}
+
+    .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:12px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0.01));padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.025)}
+    .card .text{white-space:pre-wrap;margin-bottom:8px}
+    .card .metaSmall{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+    .chip{display:inline-flex;padding:6px 8px;border-radius:999px;font-size:12px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02);margin-right:6px}
+    .actions{display:flex;gap:8px;margin-top:8px}
+    .small{padding:6px 8px;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+
+    footer{margin-top:14px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;align-items:center}
+    @media (max-width:780px){form{grid-template-columns:1fr} .controls{flex-direction:row} .logo{width:46px;height:46px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">ST</div>
+      <div>
+        <h1>ShareThoughts</h1>
+        <p class="lead">A lightweight page to write, save, and share fresh ideas — locally stored on your browser.</p>
+      </div>
+    </header>
+
+    <section class="panel" aria-labelledby="compose">
+      <form id="compose">
+        <div>
+          <label for="thought" style="font-weight:600;margin-bottom:6px;display:block">What's on your mind?</label>
+          <textarea id="thought" placeholder="Type a short thought, idea, or reflection... (supporting markdown like *italic*, **bold**)" required></textarea>
+
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <input id="author" type="text" placeholder="Your name (optional)" />
+            <input id="tags" type="text" placeholder="comma-separated tags (e.g. design,life,tech)" />
+          </div>
+        </div>
+
+        <aside class="controls">
+          <div class="meta">Estimated reading: <span id="est">few sec</span></div>
+          <div style="flex:1"></div>
+          <div class="tools">
+            <button id="saveBtn" class="btn" type="submit">Post thought</button>
+            <button id="clearBtn" class="btn secondary" type="button">Clear</button>
+          </div>
+        </aside>
+      </form>
+
+      <div class="search">
+        <input id="q" type="text" placeholder="Search thoughts, tags or author..." />
+        <select id="sort">
+          <option value="new">Sort: Newest</option>
+          <option value="old">Sort: Oldest</option>
+          <option value="likes">Sort: Most liked</option>
+        </select>
+        <button id="export" class="btn secondary" type="button">Export JSON</button>
+      </div>
+
+      <div id="list" class="list" aria-live="polite"></div>
+
+      <footer>
+        <div>Local-only demo · stored in browser (localStorage)</div>
+        <div><small>Tip: use the share button to copy text or invoke mobile share.</small></div>
+      </footer>
+    </section>
+  </div>
+
+  <script>
+    // Simple single-file thought sharing app
+    const STORAGE_KEY = 'sharethoughts.v1'
+    const form = document.getElementById('compose')
+    const thoughtEl = document.getElementById('thought')
+    const authorEl = document.getElementById('author')
+    const tagsEl = document.getElementById('tags')
+    const listEl = document.getElementById('list')
+    const qEl = document.getElementById('q')
+    const sortEl = document.getElementById('sort')
+    const estEl = document.getElementById('est')
+    const exportBtn = document.getElementById('export')
+
+    let thoughts = load()
+
+    function saveAll(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(thoughts)) }
+    function load(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') }catch(e){return []} }
+
+    function estimateReading(text){ const words = text.trim().split(/\s+/).filter(Boolean).length; const wpm = 200; const mins = Math.max(0.01, words / wpm); if(mins<0.05) return 'few sec'; return Math.round(mins*60) + ' sec' }
+
+    thoughtEl.addEventListener('input', ()=> estEl.textContent = estimateReading(thoughtEl.value))
+
+    form.addEventListener('submit', (e)=>{
+      e.preventDefault()
+      const txt = thoughtEl.value.trim()
+      if(!txt) return alert('Please type a thought to post.')
+      const item = {
+        id: 't_'+Date.now()+Math.random().toString(36).slice(2,7),
+        text: txt,
+        author: authorEl.value.trim() || 'Anonymous',
+        tags: tagsEl.value.split(',').map(s=>s.trim()).filter(Boolean),
+        createdAt: new Date().toISOString(),
+        likes: 0
+      }
+      thoughts.unshift(item)
+      saveAll()
+      render()
+      form.reset()
+      estEl.textContent = 'few sec'
+    })
+
+    document.getElementById('clearBtn').addEventListener('click', ()=>{ if(confirm('Clear the compose form?')) form.reset() })
+
+    function render(){
+      const q = qEl.value.trim().toLowerCase()
+      let out = thoughts.slice()
+      // filtering
+      if(q){ out = out.filter(t=> t.text.toLowerCase().includes(q) || t.author.toLowerCase().includes(q) || (t.tags || []).join(' ').toLowerCase().includes(q)) }
+      // sorting
+      if(sortEl.value === 'new') out.sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt))
+      if(sortEl.value === 'old') out.sort((a,b)=> new Date(a.createdAt) - new Date(b.createdAt))
+      if(sortEl.value === 'likes') out.sort((a,b)=> b.likes - a.likes)
+
+      listEl.innerHTML = ''
+      if(out.length === 0){ listEl.innerHTML = '<div style="color:var(--muted)">No thoughts yet — be the first!</div>'; return }
+
+      out.forEach(t => {
+        const card = document.createElement('article')
+        card.className = 'card'
+        const text = document.createElement('div')
+        text.className = 'text'
+        text.innerHTML = renderMarkdownLite(t.text)
+        const metaSmall = document.createElement('div')
+        metaSmall.className = 'metaSmall'
+        const left = document.createElement('div')
+        left.innerHTML = `<strong>${escapeHtml(t.author)}</strong> · <small>${new Date(t.createdAt).toLocaleString()}</small>`
+        const right = document.createElement('div')
+        right.textContent = t.likes + ' ♥'
+        metaSmall.appendChild(left); metaSmall.appendChild(right)
+
+        const chips = document.createElement('div')
+        if((t.tags||[]).length) t.tags.forEach(tag=>{ const c = document.createElement('span'); c.className='chip'; c.textContent = tag; chips.appendChild(c) })
+
+        const actions = document.createElement('div')
+        actions.className = 'actions'
+        const likeBtn = document.createElement('button')
+        likeBtn.className='small'
+        likeBtn.textContent = 'Like'
+        likeBtn.addEventListener('click', ()=>{ t.likes++; saveAll(); render() })
+
+        const copyBtn = document.createElement('button')
+        copyBtn.className='small'
+        copyBtn.textContent = 'Copy'
+        copyBtn.addEventListener('click', async ()=>{
+          try{ await navigator.clipboard.writeText(t.text); alert('Thought copied to clipboard') }catch(e){ alert('Copy failed — try selecting text manually') }
+        })
+
+        const shareBtn = document.createElement('button')
+        shareBtn.className='small'
+        shareBtn.textContent = 'Share'
+        shareBtn.addEventListener('click', async ()=>{
+          const payload = `${t.text}\n\n— ${t.author}`
+          if(navigator.share){ try{ await navigator.share({title: 'A thought', text: payload}); }catch(e){ /* user cancelled */ } }
+          else if(navigator.clipboard){ try{ await navigator.clipboard.writeText(payload); alert('Thought copied to clipboard — share it anywhere') }catch(e){ alert('Sharing not available') } }
+        })
+
+        const delBtn = document.createElement('button')
+        delBtn.className='small'
+        delBtn.textContent = 'Delete'
+        delBtn.addEventListener('click', ()=>{ if(confirm('Delete this thought?')){ thoughts = thoughts.filter(x=> x.id !== t.id); saveAll(); render() } })
+
+        const editBtn = document.createElement('button')
+        editBtn.className='small'
+        editBtn.textContent = 'Edit'
+        editBtn.addEventListener('click', ()=>{
+          // simple inline-edit by pre-filling the form and removing the item
+          thoughtEl.value = t.text
+          authorEl.value = t.author === 'Anonymous' ? '' : t.author
+          tagsEl.value = (t.tags||[]).join(', ')
+          thoughts = thoughts.filter(x=> x.id !== t.id)
+          saveAll(); render()
+          window.scrollTo({top:0, behavior:'smooth'})
+        })
+
+        actions.appendChild(likeBtn)
+        actions.appendChild(copyBtn)
+        actions.appendChild(shareBtn)
+        actions.appendChild(editBtn)
+        actions.appendChild(delBtn)
+
+        card.appendChild(text)
+        card.appendChild(chips)
+        card.appendChild(metaSmall)
+        card.appendChild(actions)
+        listEl.appendChild(card)
+      })
+    }
+
+    // lite markdown: *italic* **bold** `code`
+    function renderMarkdownLite(s){ const esc = escapeHtml(s)
+      return esc
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/`(.*?)`/g, '<code style="background:rgba(255,255,255,0.02);padding:2px 6px;border-radius:6px;border:1px solid rgba(255,255,255,0.02)">$1</code>')
+        .replace(/\n/g, '<br/>')
+    }
+    function escapeHtml(s){ return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+    qEl.addEventListener('input', debounce(render, 220))
+    sortEl.addEventListener('change', render)
+    exportBtn.addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(thoughts, null, 2)], {type:'application/json'})
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a'); a.href=url; a.download='thoughts.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
+    })
+
+    function debounce(fn, ms=200){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms) } }
+
+    // initial render
+    render()
+  </script>
+</body>
+</html>
